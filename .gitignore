@@ -1,0 +1,49 @@
+# Local project notes (kept out of the public repository)
+/CLAUDE.md
+/project.md
+
+# Secrets and local configuration (config.example.toml stays in the repository)
+config.toml
+.env
+*.password
+
+# Databases
+*.db
+*.db-shm
+*.db-wal
+
+# Python (agent)
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# .NET (wizard)
+bin/
+obj/
+TestResults/
+*.user
+
+# Node and Angular (panel)
+node_modules/
+.angular/
+npm-debug.log*
+
+# MkDocs output
+/site/
+
+# Editors
+.idea/
+.vs/
+.vscode/
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store
