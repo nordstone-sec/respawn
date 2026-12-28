@@ -10,6 +10,9 @@ requires-python = ">=3.14"
 license = "MIT"
 dependencies = []
 
+[project.scripts]
+respawn-agent = "respawn_agent.cli:main"
+
 [dependency-groups]
 dev = ["pytest>=9.0"]
 
