@@ -1,0 +1,19 @@
+# Example configuration of the Respawn agent.
+# Copy this file to config.toml and adjust the paths. Git ignores config.toml.
+# Paths are in single quotes, so a backslash is an ordinary character.
+
+[backup]
+# Folders to back up.
+folders = ['D:\RespawnTest\dane']
+# Optional: file and folder patterns to skip.
+exclude = ['*.tmp', 'node_modules']
+
+[restic]
+# Where restic keeps the backups.
+repository = 'D:\RespawnTest\kopie'
+# File with the repository password. Keep it outside the Git repository.
+password_file = 'D:\RespawnTest\restic.password'
+
+[agent]
+# Where the agent keeps its history database and the recipe.
+data_dir = 'D:\RespawnTest\agent'
