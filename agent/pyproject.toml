@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "respawn-agent"
+version = "0.1.0"
+description = "Backup agent for Respawn"
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=9.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
