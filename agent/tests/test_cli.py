@@ -4,6 +4,7 @@ import pytest
 
 from respawn_agent import restic
 from respawn_agent.cli import main
+from respawn_agent.history import RunStatus, latest_runs
 from respawn_agent.restic import BackupResult, ResticError
 
 
@@ -61,11 +62,21 @@ def test_command_is_required(capsys):
 
 
 @pytest.mark.parametrize(
-    ("complete", "warnings", "expected_code"),
-    [(True, (), 0), (False, ("notes.txt is locked",), 3)],
+    ("complete", "warnings", "expected_code", "expected_status"),
+    [
+        (True, (), 0, RunStatus.SUCCESS),
+        (False, ("notes.txt is locked",), 3, RunStatus.INCOMPLETE),
+    ],
 )
-def test_backup_shows_result(
-    config_file, monkeypatch, capsys, complete, warnings, expected_code
+def test_backup_shows_and_saves_result(
+    config_file,
+    tmp_path,
+    monkeypatch,
+    capsys,
+    complete,
+    warnings,
+    expected_code,
+    expected_status,
 ):
     result = BackupResult(
         snapshot_id="1459e6723739905f",
@@ -85,9 +96,14 @@ def test_backup_shows_result(
     assert exit_code == expected_code
     assert "Backup saved: 1459e672" in captured.out
     assert ("notes.txt is locked" in captured.err) is not complete
+    [run] = latest_runs(tmp_path / "agent", limit=10)
+    assert run.status is expected_status
+    assert run.snapshot_id == "1459e6723739905f"
 
 
-def test_backup_error_is_reported(config_file, monkeypatch, capsys):
+def test_backup_error_is_reported_and_saved(
+    config_file, tmp_path, monkeypatch, capsys
+):
     def fail(config):
         raise ResticError("wrong password")
 
@@ -97,3 +113,40 @@ def test_backup_error_is_reported(config_file, monkeypatch, capsys):
 
     assert exit_code == 1
     assert "Backup failed: wrong password" in capsys.readouterr().err
+    [run] = latest_runs(tmp_path / "agent", limit=10)
+    assert run.status is RunStatus.FAILED
+    assert run.message == "wrong password"
+
+
+def test_unsaved_history_is_reported(config_file, tmp_path, monkeypatch, capsys):
+    (tmp_path / "agent").write_text("a file blocks the data folder")
+    result = BackupResult("1459e6723739905f", 3, 1, 10, 2094, 0.86, True, ())
+    monkeypatch.setattr(restic, "backup", lambda config: result)
+
+    exit_code = main(["--config", str(config_file), "backup"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "Backup saved: 1459e672" in captured.out
+    assert "History was not saved" in captured.err
+
+
+def test_history_shows_runs(config_file, monkeypatch, capsys):
+    def fail(config):
+        raise ResticError("wrong password")
+
+    monkeypatch.setattr(restic, "backup", fail)
+    main(["--config", str(config_file), "backup"])
+    capsys.readouterr()
+
+    exit_code = main(["--config", str(config_file), "history"])
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert "failed" in output
+    assert "wrong password" in output
+
+
+def test_empty_history_is_reported(config_file, capsys):
+    assert main(["--config", str(config_file), "history"]) == 0
+    assert "No backups yet." in capsys.readouterr().out
