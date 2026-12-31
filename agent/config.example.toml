@@ -17,3 +17,8 @@ password_file = 'D:\RespawnTest\restic.password'
 [agent]
 # Where the agent keeps its history database and the recipe.
 data_dir = 'D:\RespawnTest\agent'
+
+[recipe]
+# User folder with the settings files to save, such as .gitconfig. In everyday
+# use it is C:\Users\<name>. Here it is a folder with made-up sample files.
+profile_dir = 'D:\RespawnTest\profil'

@@ -15,6 +15,7 @@ from respawn_agent.history import (
     latest_runs,
     save_run,
 )
+from respawn_agent.recipe import RecipeError, save_recipe
 
 HISTORY_LIMIT = 10
 
@@ -51,6 +52,11 @@ def _build_parser() -> argparse.ArgumentParser:
     backup = commands.add_parser("backup", help="back up the configured folders")
     backup.set_defaults(run=_backup)
 
+    recipe = commands.add_parser(
+        "recipe", help="save the list of programs and the settings files"
+    )
+    recipe.set_defaults(run=_save_recipe)
+
     history = commands.add_parser(
         "history", help=f"show the last {HISTORY_LIMIT} backup runs"
     )
@@ -65,6 +71,7 @@ def _check_config(config: Config) -> int:
     print(f"Repository:    {config.repository}")
     print(f"Password file: {config.password_file}")
     print(f"Data folder:   {config.data_dir}")
+    print(f"User profile:  {config.profile_dir}")
     return 0
 
 
@@ -112,6 +119,24 @@ def _make_backup(config: Config, run: BackupRun) -> int:
     for warning in result.warnings:
         print(f"  {warning}", file=sys.stderr)
     return restic.INCOMPLETE_BACKUP
+
+
+def _save_recipe(config: Config) -> int:
+    try:
+        result = save_recipe(config)
+    except RecipeError as error:
+        print(f"Recipe failed: {error}", file=sys.stderr)
+        return 1
+
+    print(f"Recipe saved: {result.folder}")
+    print(
+        f"Programs: {result.programs_total} total, "
+        f"{result.programs_manual} to install manually"
+    )
+    print(f"Settings saved: {', '.join(result.settings_saved) or '(nothing)'}")
+    if result.settings_missing:
+        print(f"Settings not found: {', '.join(result.settings_missing)}")
+    return 0
 
 
 def _show_history(config: Config) -> int:

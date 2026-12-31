@@ -16,6 +16,7 @@ CONFIG = Config(
     repository="backups",
     password_file=Path("restic.password"),
     data_dir=Path("agent"),
+    profile_dir=Path("profile"),
 )
 
 # Copied from the output of restic 0.20.0 and shortened.

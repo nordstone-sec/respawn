@@ -1,10 +1,13 @@
 """Tests of the respawn-agent command line."""
 
+from pathlib import Path
+
 import pytest
 
-from respawn_agent import restic
+from respawn_agent import cli, restic
 from respawn_agent.cli import main
 from respawn_agent.history import RunStatus, latest_runs
+from respawn_agent.recipe import RecipeError, RecipeResult
 from respawn_agent.restic import BackupResult, ResticError
 
 
@@ -22,6 +25,9 @@ password_file = '{tmp_path / "restic.password"}'
 
 [agent]
 data_dir = '{tmp_path / "agent"}'
+
+[recipe]
+profile_dir = '{tmp_path / "profile"}'
 """,
         encoding="utf-8",
     )
@@ -150,3 +156,34 @@ def test_history_shows_runs(config_file, monkeypatch, capsys):
 def test_empty_history_is_reported(config_file, capsys):
     assert main(["--config", str(config_file), "history"]) == 0
     assert "No backups yet." in capsys.readouterr().out
+
+
+def test_recipe_shows_result(config_file, monkeypatch, capsys):
+    result = RecipeResult(
+        folder=Path("respawn-recipe"),
+        programs_total=40,
+        programs_manual=6,
+        settings_saved=("Git configuration",),
+        settings_missing=("VS Code settings",),
+    )
+    monkeypatch.setattr(cli, "save_recipe", lambda config: result)
+
+    exit_code = main(["--config", str(config_file), "recipe"])
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert "Programs: 40 total, 6 to install manually" in output
+    assert "Settings saved: Git configuration" in output
+    assert "Settings not found: VS Code settings" in output
+
+
+def test_recipe_error_is_reported(config_file, monkeypatch, capsys):
+    def fail(config):
+        raise RecipeError("no connection")
+
+    monkeypatch.setattr(cli, "save_recipe", fail)
+
+    exit_code = main(["--config", str(config_file), "recipe"])
+
+    assert exit_code == 1
+    assert "Recipe failed: no connection" in capsys.readouterr().err

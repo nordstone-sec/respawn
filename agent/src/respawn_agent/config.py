@@ -9,6 +9,7 @@ ALLOWED_KEYS = {
     "backup": {"folders", "exclude"},
     "restic": {"repository", "password_file"},
     "agent": {"data_dir"},
+    "recipe": {"profile_dir"},
 }
 
 
@@ -25,6 +26,7 @@ class Config:
     repository: str
     password_file: Path
     data_dir: Path
+    profile_dir: Path
 
 
 def load_config(path: Path) -> Config:
@@ -44,6 +46,9 @@ def load_config(path: Path) -> Config:
             _text(data, "restic", "password_file"), "restic", "password_file"
         ),
         data_dir=_absolute_path(_text(data, "agent", "data_dir"), "agent", "data_dir"),
+        profile_dir=_absolute_path(
+            _text(data, "recipe", "profile_dir"), "recipe", "profile_dir"
+        ),
     )
 
 

@@ -23,6 +23,9 @@ password_file = '{tmp_path / "restic.password"}'
 
 [agent]
 data_dir = '{tmp_path / "agent"}'
+
+[recipe]
+profile_dir = '{tmp_path / "profile"}'
 """
 
 
@@ -45,6 +48,7 @@ def test_reads_all_settings(load_text, valid_text, tmp_path):
         repository=str(tmp_path / "backups"),
         password_file=tmp_path / "restic.password",
         data_dir=tmp_path / "agent",
+        profile_dir=tmp_path / "profile",
     )
 
 
