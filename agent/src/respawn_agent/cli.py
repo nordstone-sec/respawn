@@ -3,10 +3,20 @@
 import argparse
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
-from respawn_agent import __version__
+from respawn_agent import __version__, restic
 from respawn_agent.config import Config, ConfigError, load_config
+from respawn_agent.history import (
+    BackupRun,
+    HistoryError,
+    RunStatus,
+    latest_runs,
+    save_run,
+)
+
+HISTORY_LIMIT = 10
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -37,6 +47,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "check-config", help="check the configuration file and show the settings"
     )
     check.set_defaults(run=_check_config)
+
+    backup = commands.add_parser("backup", help="back up the configured folders")
+    backup.set_defaults(run=_backup)
+
+    history = commands.add_parser(
+        "history", help=f"show the last {HISTORY_LIMIT} backup runs"
+    )
+    history.set_defaults(run=_show_history)
     return parser
 
 
@@ -47,4 +65,69 @@ def _check_config(config: Config) -> int:
     print(f"Repository:    {config.repository}")
     print(f"Password file: {config.password_file}")
     print(f"Data folder:   {config.data_dir}")
+    return 0
+
+
+def _backup(config: Config) -> int:
+    run = BackupRun(started_at=datetime.now(UTC))
+    exit_code = _make_backup(config, run)
+    try:
+        save_run(config.data_dir, run)
+    except HistoryError as error:
+        print(f"History was not saved: {error}", file=sys.stderr)
+        return exit_code or 1
+    return exit_code
+
+
+def _make_backup(config: Config, run: BackupRun) -> int:
+    """Make a backup, show its result and write it down in the run."""
+    try:
+        result = restic.backup(config)
+    except restic.ResticError as error:
+        run.status = RunStatus.FAILED
+        run.message = str(error)
+        print(f"Backup failed: {error}", file=sys.stderr)
+        return 1
+
+    run.status = RunStatus.SUCCESS
+    run.snapshot_id = result.snapshot_id
+    run.files_new = result.files_new
+    run.files_changed = result.files_changed
+    run.files_total = result.files_total
+    run.bytes_added = result.bytes_added
+    run.duration_seconds = result.duration_seconds
+
+    print(f"Backup saved: {result.snapshot_id[:8]}")
+    print(
+        f"Files: {result.files_total} total, "
+        f"{result.files_new} new, {result.files_changed} changed"
+    )
+    print(f"Added: {result.bytes_added} bytes in {result.duration_seconds:.1f} s")
+    if result.complete:
+        return 0
+
+    run.status = RunStatus.INCOMPLETE
+    run.message = "\n".join(result.warnings)
+    print("Backup is incomplete, some files were skipped:", file=sys.stderr)
+    for warning in result.warnings:
+        print(f"  {warning}", file=sys.stderr)
+    return restic.INCOMPLETE_BACKUP
+
+
+def _show_history(config: Config) -> int:
+    try:
+        runs = latest_runs(config.data_dir, HISTORY_LIMIT)
+    except HistoryError as error:
+        print(f"History error: {error}", file=sys.stderr)
+        return 1
+
+    if not runs:
+        print("No backups yet.")
+    for run in runs:
+        local_time = run.started_at.astimezone().strftime("%Y-%m-%d %H:%M")
+        if run.snapshot_id:
+            details = run.snapshot_id[:8]
+        else:
+            details = (run.message or "").partition("\n")[0]
+        print(f"{local_time}  {run.status:<10}  {details}")
     return 0
