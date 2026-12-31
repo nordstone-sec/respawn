@@ -94,7 +94,7 @@ def test_backup_shows_and_saves_result(
         complete=complete,
         warnings=warnings,
     )
-    monkeypatch.setattr(restic, "backup", lambda config: result)
+    monkeypatch.setattr(restic, "backup", lambda config, folders: result)
 
     exit_code = main(["--config", str(config_file), "backup"])
 
@@ -110,7 +110,7 @@ def test_backup_shows_and_saves_result(
 def test_backup_error_is_reported_and_saved(
     config_file, tmp_path, monkeypatch, capsys
 ):
-    def fail(config):
+    def fail(config, folders):
         raise ResticError("wrong password")
 
     monkeypatch.setattr(restic, "backup", fail)
@@ -127,7 +127,7 @@ def test_backup_error_is_reported_and_saved(
 def test_unsaved_history_is_reported(config_file, tmp_path, monkeypatch, capsys):
     (tmp_path / "agent").write_text("a file blocks the data folder")
     result = BackupResult("1459e6723739905f", 3, 1, 10, 2094, 0.86, True, ())
-    monkeypatch.setattr(restic, "backup", lambda config: result)
+    monkeypatch.setattr(restic, "backup", lambda config, folders: result)
 
     exit_code = main(["--config", str(config_file), "backup"])
 
@@ -138,7 +138,7 @@ def test_unsaved_history_is_reported(config_file, tmp_path, monkeypatch, capsys)
 
 
 def test_history_shows_runs(config_file, monkeypatch, capsys):
-    def fail(config):
+    def fail(config, folders):
         raise ResticError("wrong password")
 
     monkeypatch.setattr(restic, "backup", fail)
@@ -186,4 +186,45 @@ def test_recipe_error_is_reported(config_file, monkeypatch, capsys):
     exit_code = main(["--config", str(config_file), "recipe"])
 
     assert exit_code == 1
+    assert "Recipe failed: no connection" in capsys.readouterr().err
+
+
+@pytest.fixture
+def executed(monkeypatch):
+    """Replace the recipe and the backup, and record what was executed."""
+    steps = []
+
+    def save_recipe(config):
+        steps.append("recipe")
+        folder = config.data_dir / "respawn-recipe"
+        folder.mkdir(parents=True)
+        return RecipeResult(folder, 2, 1, (), ())
+
+    def backup(config, folders):
+        steps.append([folder.name for folder in folders])
+        return BackupResult("1459e6723739905f", 3, 1, 10, 2094, 0.86, True, ())
+
+    monkeypatch.setattr(cli, "save_recipe", save_recipe)
+    monkeypatch.setattr(restic, "backup", backup)
+    return steps
+
+
+def test_run_backs_up_folders_with_new_recipe(config_file, executed):
+    assert main(["--config", str(config_file), "run"]) == 0
+    assert executed == ["recipe", ["data", "respawn-recipe"]]
+
+
+def test_backup_without_recipe_has_only_folders(config_file, executed):
+    assert main(["--config", str(config_file), "backup"]) == 0
+    assert executed == [["data"]]
+
+
+def test_failed_recipe_does_not_stop_backup(config_file, executed, monkeypatch, capsys):
+    def fail(config):
+        raise RecipeError("no connection")
+
+    monkeypatch.setattr(cli, "save_recipe", fail)
+
+    assert main(["--config", str(config_file), "run"]) == 1
+    assert executed == [["data"]]
     assert "Recipe failed: no connection" in capsys.readouterr().err
