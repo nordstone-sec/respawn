@@ -2,7 +2,9 @@
 
 import json
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from respawn_agent.config import Config
@@ -29,9 +31,9 @@ class BackupResult:
     warnings: tuple[str, ...]
 
 
-def backup(config: Config) -> BackupResult:
-    """Back up the configured folders to the restic repository."""
-    process = _run_restic(_backup_command(config))
+def backup(config: Config, folders: Sequence[Path]) -> BackupResult:
+    """Back up the folders to the restic repository."""
+    process = _run_restic(_backup_command(config, folders))
     warnings, final_error = _read_messages(process.stderr)
 
     if process.returncode not in (0, INCOMPLETE_BACKUP):
@@ -51,13 +53,13 @@ def backup(config: Config) -> BackupResult:
     )
 
 
-def _backup_command(config: Config) -> list[str]:
+def _backup_command(config: Config, folders: Sequence[Path]) -> list[str]:
     command = ["restic", "backup", "--json", "--quiet"]
     command += ["--repo", config.repository]
     command += ["--password-file", str(config.password_file)]
     for pattern in config.exclude:
         command += ["--exclude", pattern]
-    return command + [str(folder) for folder in config.folders]
+    return command + [str(folder) for folder in folders]
 
 
 def _run_restic(command: list[str]) -> subprocess.CompletedProcess[str]:

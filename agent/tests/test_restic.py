@@ -16,6 +16,7 @@ CONFIG = Config(
     repository="backups",
     password_file=Path("restic.password"),
     data_dir=Path("agent"),
+    profile_dir=Path("profile"),
 )
 
 # Copied from the output of restic 0.20.0 and shortened.
@@ -68,7 +69,7 @@ def fake_restic(monkeypatch):
 def test_backup_passes_settings_to_restic(fake_restic):
     commands = fake_restic(stdout=SUMMARY)
 
-    restic.backup(CONFIG)
+    restic.backup(CONFIG, CONFIG.folders)
 
     assert commands == [
         [
@@ -85,7 +86,7 @@ def test_backup_passes_settings_to_restic(fake_restic):
 def test_backup_returns_summary(fake_restic):
     fake_restic(stdout=SUMMARY)
 
-    assert restic.backup(CONFIG) == BackupResult(
+    assert restic.backup(CONFIG, CONFIG.folders) == BackupResult(
         snapshot_id="1459e6723739905f",
         files_new=3,
         files_changed=1,
@@ -103,7 +104,7 @@ def test_unreadable_files_make_backup_incomplete(fake_restic):
     )
     fake_restic(returncode=3, stdout=SUMMARY, stderr=stderr)
 
-    result = restic.backup(CONFIG)
+    result = restic.backup(CONFIG, CONFIG.folders)
 
     assert not result.complete
     assert result.warnings == (
@@ -116,14 +117,14 @@ def test_failed_backup_is_reported(fake_restic):
     fake_restic(returncode=12, stderr=exit_error(12, "Fatal: wrong password"))
 
     with pytest.raises(ResticError, match="Fatal: wrong password"):
-        restic.backup(CONFIG)
+        restic.backup(CONFIG, CONFIG.folders)
 
 
 def test_missing_summary_is_reported(fake_restic):
     fake_restic(stdout="not json")
 
     with pytest.raises(ResticError, match="without a backup summary"):
-        restic.backup(CONFIG)
+        restic.backup(CONFIG, CONFIG.folders)
 
 
 def test_missing_restic_is_reported(monkeypatch):
@@ -133,4 +134,4 @@ def test_missing_restic_is_reported(monkeypatch):
     monkeypatch.setattr(restic.subprocess, "run", run)
 
     with pytest.raises(ResticError, match="not installed"):
-        restic.backup(CONFIG)
+        restic.backup(CONFIG, CONFIG.folders)
